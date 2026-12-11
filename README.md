@@ -75,3 +75,14 @@ Arhiva inițială nu conținea directorul `supabase/` sau fișierele SQL mențio
 - `SUPABASE_SERVICE_ROLE_KEY` și `DISCORD_BOT_TOKEN` trebuie să rămână Worker Secrets.
 - `SUPABASE_ANON_KEY` este cheia publică folosită de browser.
 - Verificările administrative rămân pe server/Worker; nu muta cheile private în fișierele JavaScript din browser.
+
+
+## Activități Staff (concediu și învoire)
+
+1. Rulează `SUPABASE_STAFF_ACTIVITIES.sql` o singură dată în Supabase SQL Editor.
+2. În Discord, botul trebuie să aibă `Manage Roles`, să fie deasupra rolurilor temporare în ierarhia rolurilor și să poată trimite DM-uri membrilor.
+3. Roluri temporare folosite de sistem:
+   - Concediu: `1576710284679315737`
+   - Învoire: `1576761983456256213`
+4. Cron-ul `* * * * *` verifică în fiecare minut activarea și expirarea rolurilor. Învoirea expiră la 24 de ore de la aprobare; concediul expiră la data de sfârșit aprobată.
+5. Conducerea (Coordonator Staff și gradele superioare) poate accepta sau respinge cererile. Botul trimite DM pentru decizie și la expirarea rolului. Dacă utilizatorul are DM-urile închise, decizia rămâne salvată, dar DM-ul poate eșua.

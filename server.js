@@ -35,6 +35,7 @@ const STAFF_APPLICATION_TYPES = [
 ];
 const APPLICATION_TYPE_BY_KEY = new Map(STAFF_APPLICATION_TYPES.map(item => [item.key, item]));
 // Destinații Discord furnizate de conducerea FairPlay: canal de evidență și chat pentru programarea testelor.
+const STAFF_ACTIVITY_ROLE_IDS = { leave: '1576710284679315737', permission: '1576761983456256213' };
 const STAFF_APPLICATION_LOG_CHANNEL_ID = '1576714337865834736';
 const STAFF_TESTER_CHAT_CHANNEL_ID = '1576714041030615040';
 const FAIRPLAY_DISCORD_GUILD_ID = '1292570139547406356';
@@ -915,6 +916,90 @@ function legacySyncedGrade(sync) {
   return gradeForLegacyRole(sync?.mapped_role);
 }
 
+function staffActivityRoleId(type) {
+  return STAFF_ACTIVITY_ROLE_IDS[type] || '';
+}
+
+function staffActivityLabel(type) {
+  return type === 'leave' ? 'Concediu' : 'Învoire';
+}
+
+async function sendStaffActivityDm(discordId, title, description, color = 0x18cdbb) {
+  if (!discordId) throw new Error('Cererea nu are un Discord ID asociat.');
+  const channel = await discordBotRequest('/users/@me/channels', {
+    method: 'POST', body: { recipient_id: String(discordId) }
+  });
+  if (!channel?.id) throw new Error('Discord nu a putut deschide conversația privată.');
+  await discordBotRequest(`/channels/${encodeURIComponent(channel.id)}/messages`, {
+    method: 'POST', body: {
+      embeds: [{
+        title: `FairPlay · ${title}`,
+        description,
+        color,
+        footer: { text: 'FAIRPLAY ROMANIA ROLEPLAY · STAFF' },
+        timestamp: new Date().toISOString()
+      }]
+    }
+  });
+}
+
+async function setStaffActivityDiscordRole(discordId, type, add) {
+  const cfg = getConfig();
+  if (!cfg.discordGuildId) throw new Error('DISCORD_GUILD_ID nu este configurat în Cloudflare.');
+  const roleId = staffActivityRoleId(type);
+  if (!roleId) throw new Error('Tipul cererii nu are un rol Discord configurat.');
+  const route = `/guilds/${encodeURIComponent(cfg.discordGuildId)}/members/${encodeURIComponent(discordId)}/roles/${encodeURIComponent(roleId)}`;
+  await discordBotRequest(route, { method: add ? 'PUT' : 'DELETE' });
+}
+
+function publicStaffActivityRequest(row) {
+  return {
+    id: String(row.id), userId: row.user_id, discordId: row.discord_id,
+    username: row.username || 'Membru Staff', requestType: row.request_type,
+    requestTypeLabel: staffActivityLabel(row.request_type), reason: row.reason,
+    startsAt: row.starts_at, endsAt: row.ends_at, status: row.status,
+    reviewerNote: row.reviewer_note || '', reviewedAt: row.reviewed_at || null,
+    createdAt: row.created_at, roleAppliedAt: row.role_applied_at || null,
+    expiredAt: row.expired_at || null
+  };
+}
+
+async function expireStaffActivityRequests() {
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const rows = await supabaseRest('staff_activity_requests', `select=id,user_id,discord_id,username,request_type,starts_at,ends_at,status,role_applied_at&status=eq.approved&ends_at=lte.${encodeURIComponent(nowIso)}&limit=100`);
+  for (const row of rows || []) {
+    try {
+      if (row.role_applied_at && row.discord_id) {
+        await setStaffActivityDiscordRole(row.discord_id, row.request_type, false);
+      }
+      await supabaseRest('staff_activity_requests', `id=eq.${encodeURIComponent(row.id)}&status=eq.approved`, {
+        method: 'PATCH', prefer: 'return=minimal',
+        body: { status: 'expired', expired_at: nowIso, updated_at: nowIso }
+      });
+      if (row.discord_id) {
+        await sendStaffActivityDm(row.discord_id, `${staffActivityLabel(row.request_type)} încheiat(ă)`, 'Perioada aprobată s-a încheiat. Rolul temporar FairPlay a fost retras automat.').catch(error => console.error('DM expirare activitate Staff:', error.message));
+      }
+      await writeAudit(row.user_id, 'staff.activity.expired', row.user_id, { requestId: row.id, requestType: row.request_type });
+    } catch (error) {
+      console.error(`Nu am putut expira cererea Staff ${row.id}:`, error.message);
+    }
+  }
+
+  const due = await supabaseRest('staff_activity_requests', `select=id,user_id,discord_id,request_type,starts_at,ends_at,status,role_applied_at&status=eq.approved&role_applied_at=is.null&starts_at=lte.${encodeURIComponent(nowIso)}&ends_at=gt.${encodeURIComponent(nowIso)}&limit=100`);
+  for (const row of due || []) {
+    try {
+      await setStaffActivityDiscordRole(row.discord_id, row.request_type, true);
+      await supabaseRest('staff_activity_requests', `id=eq.${encodeURIComponent(row.id)}&status=eq.approved&role_applied_at=is.null`, {
+        method: 'PATCH', prefer: 'return=minimal', body: { role_applied_at: nowIso, updated_at: nowIso }
+      });
+      await sendStaffActivityDm(row.discord_id, `${staffActivityLabel(row.request_type)} activ(ă)`, 'Perioada aprobată a început, iar rolul temporar a fost acordat pe Discord.').catch(error => console.error('DM activare activitate Staff:', error.message));
+    } catch (error) {
+      console.error(`Nu am putut activa cererea Staff ${row.id}:`, error.message);
+    }
+  }
+}
+
 async function handleAdminApi(req, res, pathname) {
   try {
     if (req.method === 'GET' && pathname === '/api/admin/events/settings') {
@@ -1480,6 +1565,58 @@ async function handleAdminApi(req, res, pathname) {
       });
     }
 
+    if (req.method === 'GET' && pathname === '/api/admin/staff-activities') {
+      const manager = await requireManager(req, res);
+      if (!manager) return;
+      const rows = await supabaseRest('staff_activity_requests', 'select=id,user_id,discord_id,username,request_type,reason,starts_at,ends_at,status,reviewer_note,reviewed_at,created_at,role_applied_at,expired_at&order=created_at.desc&limit=300');
+      return sendJson(res, 200, { ok: true, items: (rows || []).map(publicStaffActivityRequest) });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/staff-activities/review') {
+      const manager = await requireManager(req, res);
+      if (!manager) return;
+      const body = await readJsonBody(req);
+      const id = String(body.id || '').trim();
+      const decision = String(body.decision || '').trim();
+      const reviewerNote = String(body.reviewerNote || '').trim().slice(0, 500);
+      if (!id || !['approved', 'rejected'].includes(decision)) return sendJson(res, 400, { error: 'Cererea sau decizia nu este validă.' });
+      const rows = await supabaseRest('staff_activity_requests', `select=id,user_id,discord_id,username,request_type,reason,starts_at,ends_at,status&id=eq.${encodeURIComponent(id)}&limit=1`);
+      const request = rows?.[0];
+      if (!request) return sendJson(res, 404, { error: 'Cererea nu a fost găsită.' });
+      if (request.status !== 'pending') return sendJson(res, 409, { error: 'Această cerere a fost deja soluționată.' });
+      const now = new Date();
+      const startsAt = request.request_type === 'permission' ? now : new Date(request.starts_at);
+      const endsAt = request.request_type === 'permission' ? new Date(now.getTime() + 24 * 60 * 60 * 1000) : new Date(request.ends_at);
+      if (decision === 'approved' && (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || endsAt <= now)) {
+        return sendJson(res, 400, { error: 'Perioada cererii a expirat sau nu este validă.' });
+      }
+      const update = {
+        status: decision, reviewer_id: manager.user.id, reviewer_note: reviewerNote || null,
+        reviewed_at: now.toISOString(), updated_at: now.toISOString(),
+        ...(decision === 'approved' ? { starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString() } : {})
+      };
+      let roleAppliedAt = null;
+      if (decision === 'approved' && startsAt <= now) {
+        await setStaffActivityDiscordRole(request.discord_id, request.request_type, true);
+        roleAppliedAt = now.toISOString();
+        update.role_applied_at = roleAppliedAt;
+      }
+      await supabaseRest('staff_activity_requests', `id=eq.${encodeURIComponent(id)}&status=eq.pending`, {
+        method: 'PATCH', prefer: 'return=minimal', body: update
+      });
+      let dmStatus = 'sent';
+      const typeLabel = staffActivityLabel(request.request_type);
+      const message = decision === 'approved'
+        ? (request.request_type === 'permission'
+          ? `Cererea ta de învoire a fost ACCEPTATĂ. Ai primit rolul de învoire pentru 24 de ore, până la ${endsAt.toLocaleString('ro-RO', { timeZone: 'Europe/Bucharest' })}.`
+          : `Cererea ta de concediu a fost ACCEPTATĂ. Perioada aprobată este ${startsAt.toLocaleString('ro-RO', { timeZone: 'Europe/Bucharest' })} – ${endsAt.toLocaleString('ro-RO', { timeZone: 'Europe/Bucharest' })}. Rolul va fi acordat la începutul perioadei și retras automat la expirare.`)
+        : `Cererea ta de ${typeLabel.toLocaleLowerCase('ro')} a fost RESPINSĂ.${reviewerNote ? `\nMotiv: ${reviewerNote}` : ''}`;
+      try { await sendStaffActivityDm(request.discord_id, `${typeLabel} ${decision === 'approved' ? 'acceptat(ă)' : 'respins(ă)'}`, message, decision === 'approved' ? 0x20c997 : 0xe05b6b); }
+      catch (error) { dmStatus = `failed: ${error.message}`; }
+      await writeAudit(manager.user.id, 'staff.activity.review', request.user_id, { requestId: id, requestType: request.request_type, status: decision, dmStatus });
+      return sendJson(res, 200, { ok: true, status: decision, dmStatus, roleApplied: Boolean(roleAppliedAt), endsAt: endsAt.toISOString() });
+    }
+
     if (req.method === 'GET' && pathname === '/api/admin/activity') {
       const context = await getAuthedContext(req);
       if (context.error) return sendJson(res, context.status || 401, { error: context.error });
@@ -1514,6 +1651,54 @@ async function handleStaffApi(req, res, pathname) {
     const verified = await verifyUser(req);
     if (verified.error) return sendJson(res, verified.status || 401, { error: verified.error });
     const user = verified.user;
+
+    if (pathname === '/api/staff/activities') {
+      const access = await resolveAccess(user);
+      if (!access.allowed || !['staff', 'conducere'].includes(access.role)) {
+        return sendJson(res, 403, { error: 'Doar membrii Staff activi pot trimite cereri de concediu sau învoire.' });
+      }
+      if (req.method === 'GET') {
+        const isManager = access.role === 'conducere';
+        const query = `select=id,user_id,discord_id,username,request_type,reason,starts_at,ends_at,status,reviewer_note,reviewed_at,created_at,role_applied_at,expired_at&${isManager ? '' : `user_id=eq.${encodeURIComponent(user.id)}&`}order=created_at.desc&limit=200`;
+        const rows = await supabaseRest('staff_activity_requests', query);
+        return sendJson(res, 200, { ok: true, isManager, items: (rows || []).map(publicStaffActivityRequest) });
+      }
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req, 5000);
+        const requestType = String(body.requestType || '').trim();
+        const reason = String(body.reason || '').trim().slice(0, 1200);
+        if (!['leave', 'permission'].includes(requestType)) return sendJson(res, 400, { error: 'Alege concediu sau învoire.' });
+        if (reason.length < 10) return sendJson(res, 400, { error: 'Motivul trebuie să conțină cel puțin 10 caractere.' });
+        const profile = await getProfile(user.id).catch(() => null);
+        const discordId = getDiscordId(user, profile);
+        if (!discordId || !/^\d{5,30}$/.test(discordId)) return sendJson(res, 400, { error: 'Nu am putut identifica ID-ul tău Discord. Reconectează-te cu Discord.' });
+        const meta = user.user_metadata || {};
+        const username = String(meta.global_name || meta.full_name || meta.name || meta.preferred_username || profile?.username || 'Membru Staff').slice(0, 100);
+        const pending = await supabaseRest('staff_activity_requests', `select=id,status&user_id=eq.${encodeURIComponent(user.id)}&status=in.(pending,approved)&limit=1`);
+        if (pending?.length) return sendJson(res, 409, { error: 'Ai deja o cerere de concediu sau învoire în așteptare ori activă.' });
+        const now = new Date();
+        let startsAt, endsAt;
+        if (requestType === 'permission') {
+          startsAt = now;
+          endsAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        } else {
+          startsAt = new Date(String(body.startsAt || ''));
+          endsAt = new Date(String(body.endsAt || ''));
+          if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime())) return sendJson(res, 400, { error: 'Completează data de început și de sfârșit a concediului.' });
+          if (startsAt < new Date(now.getTime() - 5 * 60 * 1000) || endsAt <= startsAt) return sendJson(res, 400, { error: 'Perioada concediului trebuie să fie în viitor și data de sfârșit după data de început.' });
+          if (endsAt.getTime() - startsAt.getTime() > 60 * 24 * 60 * 60 * 1000) return sendJson(res, 400, { error: 'Concediul poate avea maximum 60 de zile.' });
+        }
+        const created = await supabaseRest('staff_activity_requests', '', {
+          method: 'POST', prefer: 'return=representation',
+          body: {
+            user_id: user.id, discord_id: discordId, username, request_type: requestType,
+            reason, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), status: 'pending'
+          }
+        });
+        await writeAudit(user.id, 'staff.activity.submit', null, { requestId: created?.[0]?.id || null, requestType });
+        return sendJson(res, 201, { ok: true, item: created?.[0] ? publicStaffActivityRequest(created[0]) : null });
+      }
+    }
 
     if (req.method === 'GET' && pathname === '/api/staff/applications/mine') {
       const rows = await supabaseRest('staff_applications', `select=id,application_type,status,payload,submitted_at,reviewed_at,reviewer_note&user_id=eq.${encodeURIComponent(user.id)}&order=submitted_at.desc&limit=5`);
@@ -2019,5 +2204,9 @@ module.exports = {
   syncScheduledEvents: async (env) => runtimeStorage.run({ ...env }, async () => {
     try { return await syncDiscordEvents(true); }
     catch (error) { console.error('Cloudflare scheduled Discord events sync:', error.message); }
+  }),
+  expireStaffActivities: async (env) => runtimeStorage.run({ ...env }, async () => {
+    try { return await expireStaffActivityRequests(); }
+    catch (error) { console.error('Cloudflare scheduled Staff activity expiry:', error.message); }
   })
 };

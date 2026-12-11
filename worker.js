@@ -67,6 +67,7 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(app.syncScheduledEvents(env));
+    if (controller.cron === '0 */6 * * *') ctx.waitUntil(app.syncScheduledEvents(env));
+    ctx.waitUntil(app.expireStaffActivities(env));
   }
 };
