@@ -1,4 +1,4 @@
-name = "fairplay-cloudflare"
+name = "fpt"
 main = "worker.js"
 compatibility_date = "2026-12-11"
 compatibility_flags = ["nodejs_compat"]

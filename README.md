@@ -16,7 +16,7 @@ Proiectul este adaptat pentru **Cloudflare Workers + Static Assets**. Paginile p
 2. Intră în Cloudflare Dashboard → **Workers & Pages** → **Create** → **Worker**.
 3. Alege conectarea la GitHub și selectează repository-ul FairPlay.
 4. Verifică să fie detectat `wrangler.toml` din rădăcina proiectului.
-5. Setează comanda de deploy `npx wrangler deploy` dacă interfața o cere.
+5. Numele Worker-ului este `fpt` (conform numelui așteptat de build-ul Cloudflare din logul primit).
 6. După deploy, Worker-ul va servi atât paginile, cât și rutele `/api/...`.
 
 Alternativ, din terminal, în folderul proiectului:
