@@ -1,6 +1,4 @@
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const app = require('./server.js');
+import app from './server.js';
 
 class NodeRequestShim {
   constructor(request, bodyText) {
