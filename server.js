@@ -11,20 +11,19 @@ const types = {
 // Ierarhia FairPlay, în ordinea comunicată de conducere.
 // Primele 9 grade sunt Staff; Coordonator Staff și toate gradele deasupra sunt Conducere.
 const STAFF_GRADES = [
-  { key: 'staff_member', label: 'Staff Member', group: 'staff', rank: 10, defaultRoleId: '1576607753361690754' },
-  { key: 'helper_in_teste', label: 'Helper în Teste', group: 'staff', rank: 20, defaultRoleId: '1292570139547406364' },
-  { key: 'helper_avansat', label: 'Helper Avansat', group: 'staff', rank: 30, defaultRoleId: '1575623118037196951' },
-  { key: 'moderator', label: 'Moderator', group: 'staff', rank: 40, defaultRoleId: '1292570139547406363' },
-  { key: 'administrator', label: 'Administrator', group: 'staff', rank: 50, defaultRoleId: '1576699537052016760' },
-  { key: 'head_of_staff', label: 'Head of Staff', group: 'staff', rank: 60, defaultRoleId: '1292570139547406362' },
-  { key: 'owner_staff', label: 'Owner', group: 'staff', rank: 70, defaultRoleId: '1576174783849046127' },
-  { key: 'manager_staff', label: 'Manager Staff', group: 'staff', rank: 80, defaultRoleId: '1576174951671664722' },
-  { key: 'technical_support', label: 'Technical Support', group: 'staff', rank: 90, defaultRoleId: '1576174427761156188' },
-  { key: 'coordonator_staff', label: 'Coordonator Staff', group: 'conducere', rank: 100, defaultRoleId: '1574540967145635861' },
-  { key: 'coordinator_server', label: 'Coordinator Server', group: 'conducere', rank: 110, defaultRoleId: '1292570139555922077' },
-  { key: 'co_fondator', label: 'Co-Fondator', group: 'conducere', rank: 120, defaultRoleId: '1292570139547406361' },
-  { key: 'fondator', label: 'Fondator', group: 'conducere', rank: 130, defaultRoleId: '1576698629589049384' },
-  { key: 'fondator_comunitate', label: 'Fondator Comunitate', group: 'conducere', rank: 140, defaultRoleId: '1292570139547406358' }
+  { key: 'helper_in_teste', label: 'Helper în Teste', group: 'staff', rank: 10, defaultRoleId: '1292570139547406364' },
+  { key: 'helper_avansat', label: 'Helper Avansat', group: 'staff', rank: 20, defaultRoleId: '1575623118037196951' },
+  { key: 'moderator', label: 'Moderator', group: 'staff', rank: 30, defaultRoleId: '1292570139547406363' },
+  { key: 'administrator', label: 'Administrator', group: 'staff', rank: 40, defaultRoleId: '1576699537052016760' },
+  { key: 'head_of_staff', label: 'Head of Staff', group: 'staff', rank: 50, defaultRoleId: '1292570139547406362' },
+  { key: 'owner_staff', label: 'Owner', group: 'staff', rank: 60, defaultRoleId: '1576174783849046127' },
+  { key: 'manager_staff', label: 'Manager Staff', group: 'staff', rank: 70, defaultRoleId: '1576174951671664722' },
+  { key: 'technical_support', label: 'Technical Support', group: 'staff', rank: 80, defaultRoleId: '1576174427761156188' },
+  { key: 'coordonator_staff', label: 'Coordonator Staff', group: 'conducere', rank: 90, defaultRoleId: '1574540967145635861' },
+  { key: 'coordinator_server', label: 'Coordonator Server', group: 'conducere', rank: 100, defaultRoleId: '1292570139555922077' },
+  { key: 'co_fondator', label: 'Co-Fondator', group: 'conducere', rank: 110, defaultRoleId: '1292570139547406361' },
+  { key: 'fondator', label: 'Fondator', group: 'conducere', rank: 120, defaultRoleId: '1576698629589049384' },
+  { key: 'fondator_comunitate', label: 'Fondator Comunitate', group: 'conducere', rank: 130, defaultRoleId: '1292570139547406358' }
 ];
 const GRADE_BY_KEY = new Map(STAFF_GRADES.map(grade => [grade.key, grade]));
 const DEFAULT_GRADE_ROLE_MAP = Object.fromEntries(STAFF_GRADES.map(grade => [grade.key, grade.defaultRoleId]));
@@ -124,7 +123,7 @@ function getGrade(key) {
 }
 
 function gradeForLegacyRole(role) {
-  if (role === 'staff') return 'staff_member';
+  if (role === 'staff') return 'helper_in_teste';
   if (role === 'conducere') return 'coordonator_staff';
   if (role === 'owner') return 'fondator_comunitate';
   return null;
