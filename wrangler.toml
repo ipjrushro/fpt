@@ -13,3 +13,7 @@ crons = ["0 */6 * * *"]
 
 [observability]
 enabled = true
+# ...
+[vars]
+SUPABASE_URL = "https://oekudabxahoreylsugjc.supabase.co"
+# ...
