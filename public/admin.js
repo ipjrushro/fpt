@@ -83,7 +83,7 @@
   }
 
   // Ordinea oficială a documentului este descrescătoare:
-  // cel mai mare grad apare primul (Fondator Comunitate), iar Staff Member ultimul.
+  // cel mai mare grad apare primul (Fondator Comunitate), iar Helper în Teste ultimul.
   // Lista este explicită și nu depinde de ordinea Discord sau Supabase.
   const STAFF_DOCUMENT_GRADE_ORDER = [
     'fondator_comunitate',
@@ -98,8 +98,7 @@
     'administrator',
     'moderator',
     'helper_avansat',
-    'helper_in_teste',
-    'staff_member'
+    'helper_in_teste'
   ];
   const STAFF_DOCUMENT_GRADE_INDEX = new Map(STAFF_DOCUMENT_GRADE_ORDER.map((key, index) => [key, index]));
 
@@ -457,7 +456,7 @@
     </section>` : '';
 
     host.innerHTML = renderGroup(leadership, 'CONDUCERE', 'Ierarhia de conducere · de la Fondator Comunitate la Coordonator Staff', '✦', offsetLeadership)
-      + renderGroup(staff, 'STAFF', 'Echipa operațională · de la Technical Support la Staff Member', '◈', offsetStaff);
+      + renderGroup(staff, 'STAFF', 'Echipa operațională · de la Technical Support la Helper în Teste', '◈', offsetStaff);
 
     $$('[data-doc-since]', host).forEach(input => input.addEventListener('change', () => updateDocsDays(input.closest('.docs-member-record'))));
     $$('[data-doc-name]', host).forEach(input => input.addEventListener('input', () => {
@@ -589,7 +588,7 @@
     };
 
     const leadershipSubtitle = 'Ierarhie descrescătoare · de la Fondator Comunitate la Coordonator Staff';
-    const staffSubtitle = 'Ierarhie descrescătoare · de la Technical Support la Staff Member';
+    const staffSubtitle = 'Ierarhie descrescătoare · de la Technical Support la Helper în Teste';
     const content = section('leadership', 'CONDUCERE', leadershipSubtitle, leadership, 0)
       + section('staff', 'STAFF', staffSubtitle, staff, leadership.length);
 
@@ -672,7 +671,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:#173236;margin:0;font-size:10.
 <td><span class="summary-label">STAFF</span><span class="summary-value">${staff.length}</span><span class="summary-note">Echipă operațională</span></td>
 <td><span class="summary-label">DATA GENERĂRII</span><span class="summary-value" style="font-size:15pt">${dateStamp.split('-').reverse().join('.')}</span><span class="summary-note">Ultima versiune exportată</span></td>
 </tr></table>
-<div class="notice"><strong>ORDINE IERARHICĂ DESCRESCĂTOARE.</strong> Documentul începe cu gradul cel mai înalt — Fondator Comunitate — și continuă până la Staff Member. În cadrul aceluiași grad, membrii sunt ordonați alfabetic. Datele de evaluare sunt completate și aprobate de Conducere.</div>
+<div class="notice"><strong>ORDINE IERARHICĂ DESCRESCĂTOARE.</strong> Documentul începe cu gradul cel mai înalt — Fondator Comunitate — și continuă până la Helper în Teste. În cadrul aceluiași grad, membrii sunt ordonați alfabetic. Datele de evaluare sunt completate și aprobate de Conducere.</div>
 ${content || '<div class="empty-message">Nu există membri eligibili pentru document.</div>'}
 <div class="footer"><strong>FAIRPLAY · DOCUMENT INTERN</strong> &nbsp;|&nbsp; Registru generat din Control Center</div>
 <div class="footer-note">Distribuirea documentului se face doar către persoanele autorizate din Conducere. Datele de vechime sunt calculate pe baza datei de numire salvate în registru.</div>
@@ -885,7 +884,7 @@ ${content || '<div class="empty-message">Nu există membri eligibili pentru docu
       const linked = Boolean(row.id);
       const editable = linked && canEditRow(row);
       const roleOptions = (settingsData?.grades || []).map(grade => {
-        const selected = (row.siteGrade || row.grade || 'staff_member') === grade.key ? 'selected' : '';
+        const selected = (row.siteGrade || row.grade || 'helper_in_teste') === grade.key ? 'selected' : '';
         const disabled = grade.rank >= myRank ? 'disabled' : '';
         return `<option value="${escapeHtml(grade.key)}" ${selected} ${disabled}>${escapeHtml(grade.label)}${grade.group === 'conducere' ? ' · Conducere' : ''}</option>`;
       }).join('');
@@ -909,7 +908,7 @@ ${content || '<div class="empty-message">Nu există membri eligibili pentru docu
     $$('#staffRows [data-user-row]').forEach(tr => {
       const row = staffItems.find(item => (item.id && item.id === tr.dataset.userRow) || (!item.id && item.discordId === tr.dataset.discordId));
       const gradeSelect = $('[data-grade]', tr);
-      if (gradeSelect && row) gradeSelect.value = row.siteGrade || row.grade || 'staff_member';
+      if (gradeSelect && row) gradeSelect.value = row.siteGrade || row.grade || 'helper_in_teste';
       $('[data-mode]', tr)?.addEventListener('change', event => { $('[data-grade]', tr).disabled = event.target.value !== 'site'; });
       $('[data-save-user]', tr)?.addEventListener('click', () => row && saveStaffRow(row, tr));
     });
