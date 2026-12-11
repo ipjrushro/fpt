@@ -57,7 +57,8 @@
         <button class="nav-item" data-view="applications" id="applicationsNav" hidden><span class="nav-ico">✉</span> Aplicații Staff <span class="nav-count" id="applicationsNavCount">0</span></button>
         <button class="nav-item" data-view="settings" id="settingsNav" hidden><span class="nav-ico">⚙</span> Roluri & permisiuni</button>
         <button class="nav-item" data-view="events" id="eventsNav" hidden><span class="nav-ico">▣</span> Evenimente</button>
-        <button class="nav-item" data-view="activity"><span class="nav-ico">◷</span> Activitate</button>
+        <button class="nav-item" data-view="staff-activities" id="staffActivitiesNav"><span class="nav-ico">◷</span> Activități Staff</button>
+        <button class="nav-item" data-view="activity"><span class="nav-ico">◴</span> Jurnal activitate</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-status"><span class="status-pulse"></span><span><b>SISTEM ONLINE</b><small>CONTROL CENTER V1.0</small></span></div>
@@ -204,6 +205,27 @@
             <div class="roster-toolbar"><div><span class="eyebrow">SYNCED EVENTS</span><h3>Evenimente detectate</h3></div><span class="audit-lock" id="eventsDetectedCount">0 EVENIMENTE</span></div>
             <div id="adminEventsList" class="admin-events-list"><div class="empty-state">Se încarcă evenimentele…</div></div>
           </article>
+        </section>
+
+        <section class="view-section" id="view-staff-activities">
+          <div class="page-heading compact-heading"><div><span class="eyebrow">STAFF / TIME OFF</span><h1>Activități <em>Staff.</em></h1><p>Trimite cereri de concediu sau învoire și urmărește aprobarea lor.</p></div><button class="secondary-button" id="refreshStaffActivities">↻ Reîmprospătează</button></div>
+          <article class="surface-card staff-request-form-card">
+            <div class="card-head"><div><span class="eyebrow">CERERE NOUĂ</span><h3>Concediu / Învoire</h3></div><span class="audit-lock">APROBARE CONDUCERE</span></div>
+            <form id="staffActivityForm" class="staff-request-form">
+              <label class="field-label">Tipul cererii<select id="staffActivityType" required><option value="leave">Concediu</option><option value="permission">Învoire · 24 ore</option></select></label>
+              <div id="staffLeaveDates" class="staff-leave-dates">
+                <label class="field-label">Început concediu<input id="staffLeaveStart" type="datetime-local" required></label>
+                <label class="field-label">Sfârșit concediu<input id="staffLeaveEnd" type="datetime-local" required></label>
+              </div>
+              <label class="field-label">Motivul solicitării<textarea id="staffActivityReason" rows="3" minlength="10" maxlength="1200" placeholder="Explică motivul solicitării…" required></textarea></label>
+              <div class="staff-request-submit"><small id="staffActivityHint">Concediul se acordă după aprobare, pentru perioada selectată.</small><button class="primary-button" id="submitStaffActivity" type="submit">Trimite cererea <span>→</span></button></div>
+            </form>
+          </article>
+          <article class="surface-card staff-requests-card">
+            <div class="roster-toolbar"><div><span class="eyebrow">REQUEST CENTER</span><h3 id="staffRequestsHeading">Cererile mele</h3></div><span class="audit-lock" id="staffRequestsMeta">SE ÎNCARCĂ…</span></div>
+            <div id="staffActivityRequests" class="staff-requests-list"><div class="empty-state">Se încarcă cererile…</div></div>
+          </article>
+          <p class="permission-note"><b>Învoire:</b> rolul Discord este acordat pentru 24 de ore de la aprobare. <b>Concediu:</b> rolul este acordat la începutul perioadei aprobate și retras automat la expirare. Conducerea poate accepta sau respinge cererile.</p>
         </section>
 
         <section class="view-section" id="view-activity">

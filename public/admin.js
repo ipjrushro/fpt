@@ -8,6 +8,8 @@
   let me = null;
   let staffItems = [];
   let applicationItems = [];
+  let staffActivityItems = [];
+  let staffActivitiesManager = false;
   let staffDocItems = [];
   let staffDocSaved = new Map();
   let settingsData = null;
@@ -694,6 +696,105 @@ ${content || '<div class="empty-message">Nu există membri eligibili pentru docu
     if (saved) generateStaffDocsFile();
   }
 
+  function staffActivityStatus(status) {
+    return ({ pending: 'În așteptare', approved: 'Acceptată', rejected: 'Respinsă', expired: 'Expirată' })[status] || status;
+  }
+
+  function renderStaffActivities() {
+    const host = $('#staffActivityRequests');
+    if (!host) return;
+    if (!staffActivityItems.length) {
+      host.innerHTML = '<div class="empty-state">Nu există cereri de concediu sau învoire.</div>';
+      return;
+    }
+    host.innerHTML = staffActivityItems.map(item => {
+      const isLeave = item.requestType === 'leave';
+      const dateRange = `${relativeDate(item.startsAt)} – ${relativeDate(item.endsAt)}`;
+      const actions = staffActivitiesManager && item.status === 'pending' ? `
+        <div class="staff-request-actions">
+          <input class="staff-review-note" data-review-note="${escapeHtml(item.id)}" maxlength="500" placeholder="Notă opțională pentru respingere…">
+          <button class="save-row staff-review-button" data-review="approved" data-id="${escapeHtml(item.id)}">Acceptă</button>
+          <button class="save-row staff-review-button reject" data-review="rejected" data-id="${escapeHtml(item.id)}">Respinge</button>
+        </div>` : '';
+      return `<article class="staff-request-item">
+        <div class="staff-request-top"><div><span class="staff-request-kind ${isLeave ? 'leave' : 'permission'}">${isLeave ? 'CONCEDIU' : 'ÎNVOIRE · 24H'}</span><h4>${escapeHtml(item.username)}</h4><small>Trimisă ${escapeHtml(relativeDate(item.createdAt))} · Discord ${escapeHtml(item.discordId || '—')}</small></div><span class="staff-request-status ${escapeHtml(item.status)}">${escapeHtml(staffActivityStatus(item.status))}</span></div>
+        <div class="staff-request-reason"><small>PERIOADĂ</small><b>${escapeHtml(isLeave ? dateRange : `24 de ore de la aprobare · până la ${relativeDate(item.endsAt)}`)}</b><small>MOTIV</small><p>${escapeHtml(item.reason)}</p></div>
+        ${item.reviewerNote ? `<div class="staff-review-feedback"><b>Răspuns conducere:</b> ${escapeHtml(item.reviewerNote)}</div>` : ''}
+        ${item.roleAppliedAt ? `<small class="staff-role-applied">Rol Discord acordat ${escapeHtml(relativeDate(item.roleAppliedAt))}</small>` : ''}
+        ${actions}
+      </article>`;
+    }).join('');
+    host.querySelectorAll('[data-review]').forEach(button => button.addEventListener('click', () => reviewStaffActivity(button)));
+  }
+
+  async function loadStaffActivities() {
+    const data = await api('/api/staff/activities');
+    staffActivityItems = data.items || [];
+    staffActivitiesManager = Boolean(data.isManager);
+    $('#staffRequestsHeading').textContent = staffActivitiesManager ? 'Toate cererile Staff' : 'Cererile mele';
+    $('#staffRequestsMeta').textContent = `${staffActivityItems.length} CERERI`;
+    renderStaffActivities();
+  }
+
+  async function reviewStaffActivity(button) {
+    const id = button.dataset.id;
+    const decision = button.dataset.review;
+    const note = $(`[data-review-note="${CSS.escape(id)}"]`)?.value || '';
+    const confirmText = decision === 'approved' ? 'Aprobi această cerere și acorzi rolul temporar pe Discord?' : 'Respingi această cerere?';
+    if (!window.confirm(confirmText)) return;
+    button.disabled = true;
+    try {
+      const result = await api('/api/admin/staff-activities/review', { method: 'POST', body: { id, decision, reviewerNote: note } });
+      notify(decision === 'approved' ? 'Cererea a fost aprobată.' : 'Cererea a fost respinsă.');
+      if (result.dmStatus !== 'sent') notify(`Decizia s-a salvat, dar DM-ul nu a putut fi trimis: ${result.dmStatus}`, 'error');
+      await Promise.all([loadStaffActivities(), loadActivity().catch(() => {})]);
+    } catch (error) {
+      notify(error.message, 'error');
+      button.disabled = false;
+    }
+  }
+
+  function setupStaffActivityForm() {
+    const type = $('#staffActivityType');
+    const dates = $('#staffLeaveDates');
+    const start = $('#staffLeaveStart');
+    const end = $('#staffLeaveEnd');
+    const hint = $('#staffActivityHint');
+    const updateType = () => {
+      const leave = type.value === 'leave';
+      dates.hidden = !leave;
+      start.required = leave;
+      end.required = leave;
+      hint.textContent = leave
+        ? 'Concediul se acordă la începutul perioadei aprobate și expiră automat la data de sfârșit.'
+        : 'Învoirea este valabilă 24 de ore de la momentul aprobării.';
+    };
+    type?.addEventListener('change', updateType);
+    updateType();
+    $('#staffActivityForm')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = $('#submitStaffActivity');
+      button.disabled = true;
+      try {
+        const requestType = type.value;
+        const body = { requestType, reason: $('#staffActivityReason').value.trim() };
+        if (requestType === 'leave') {
+          body.startsAt = new Date(start.value).toISOString();
+          body.endsAt = new Date(end.value).toISOString();
+        }
+        await api('/api/staff/activities', { method: 'POST', body });
+        $('#staffActivityReason').value = '';
+        notify('Cererea a fost trimisă conducerii.');
+        await loadStaffActivities();
+      } catch (error) {
+        notify(error.message, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+    $('#refreshStaffActivities')?.addEventListener('click', () => loadStaffActivities().then(() => notify('Cererile au fost actualizate.')).catch(error => notify(error.message, 'error')));
+  }
+
   async function loadActivity() {
     const data = await api('/api/admin/activity');
     renderActivity(data.items, '#activityRows');
@@ -764,7 +865,7 @@ ${content || '<div class="empty-message">Nu există membri eligibili pentru docu
   }
 
   function setupViewNavigation() {
-    const labels = { overview: 'OVERVIEW', staff: 'MANAGEMENT STAFF', docs: 'DOCUMENT STAFF', applications: 'APLICAȚII STAFF', settings: 'ROLURI & PERMISIUNI', events: 'EVENIMENTE', activity: 'ACTIVITATE' };
+    const labels = { overview: 'OVERVIEW', staff: 'MANAGEMENT STAFF', docs: 'DOCUMENT STAFF', applications: 'APLICAȚII STAFF', settings: 'ROLURI & PERMISIUNI', events: 'EVENIMENTE', 'staff-activities': 'ACTIVITĂȚI STAFF', activity: 'JURNAL ACTIVITATE' };
     function openView(name) {
       const isManager = me?.access?.role === 'conducere';
       if ((name === 'staff' || name === 'docs' || name === 'applications' || name === 'settings' || name === 'events') && !isManager) return;
@@ -777,6 +878,7 @@ ${content || '<div class="empty-message">Nu există membri eligibili pentru docu
       if (name === 'applications') loadApplications().catch(error => notify(error.message, 'error'));
       if (name === 'settings') loadSettings().catch(error => notify(error.message, 'error'));
       if (name === 'events') loadDiscordEventsSettings().catch(error => notify(error.message, 'error'));
+      if (name === 'staff-activities') loadStaffActivities().catch(error => notify(error.message, 'error'));
       if (name === 'activity') loadActivity().catch(error => notify(error.message, 'error'));
     }
     $$('.nav-item').forEach(button => button.addEventListener('click', () => openView(button.dataset.view)));
@@ -1043,12 +1145,14 @@ ${content || '<div class="empty-message">Nu există membri eligibili pentru docu
     $('#applicationsNav').hidden = !isManager;
     $('#settingsNav').hidden = !isManager;
     $('#eventsNav').hidden = !isManager;
+    $('#staffActivitiesNav').hidden = false;
     $('#quickStaff').hidden = !isManager;
     $('#quickApplications').hidden = !isManager;
     $('#quickSettings').hidden = !isManager;
     $('#managerStats').hidden = !isManager;
     $('#staffNavCount').textContent = '—';
     showGate('app');
+    setupStaffActivityForm();
     setupViewNavigation();
     try {
       if (isManager) {
